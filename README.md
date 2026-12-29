@@ -1,6 +1,6 @@
 # codex-monitor
 
-让 [Codex CLI](https://github.com/openai/codex) 会话在后台命令结束或有新输出时收到通知。
+类似 Claude Code 的 Monitor 工具，用于 [Codex CLI](https://github.com/openai/codex)：在后台运行命令，有新输出或结束时唤醒会话。
 
 Codex 结束回合后，后台命令退出不会唤醒会话。`codex-monitor` 在独立的后台进程中运行命令，再用 `codex queue` 把结果作为消息送进会话，会话据此接着工作。
 

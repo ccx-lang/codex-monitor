@@ -1,83 +1,85 @@
 # codex-monitor
 
-类似 Claude Code 的 Monitor 工具，用于 [Codex CLI](https://github.com/openai/codex)：在后台运行命令，有新输出或结束时唤醒会话。
+[简体中文](README.zh-CN.md)
 
-Codex 结束回合后，后台命令退出不会唤醒会话。`codex-monitor` 在独立的后台进程中运行命令，再用 `codex queue` 把结果作为消息送进会话，会话据此接着工作。
+Like Claude Code's Monitor tool, but for [Codex CLI](https://github.com/openai/codex): run a command in the background and wake the session when it prints output or exits.
 
-只有一个文件 `codex-monitor`，需要 Python 3.9 以上和支持 `codex queue --resume` 的 Codex CLI，不依赖第三方包，在 macOS 和 Linux 上使用。
+Once Codex ends its turn, a background command that exits does not wake the session. `codex-monitor` runs the command in a detached process and sends the result to the session as a message with `codex queue`, so the session can carry on from there.
 
-## 安装
+It is a single file, `codex-monitor`, for macOS and Linux. It needs Python 3.9 or later and a Codex CLI that supports `codex queue --resume`, and has no third-party dependencies.
 
-把文件放到 `PATH` 中的目录，例如：
+## Install
+
+Put the file in a directory on your `PATH`, for example:
 
 ```sh
 install -m 755 codex-monitor ~/.local/bin/codex-monitor
 ```
 
-更新仓库后再运行一次。
+Run this again after updating the repository.
 
-## 用法
+## Usage
 
 ```sh
-# 后台运行，结束时通知会话
-codex-monitor --name '完整测试，通过后提交' -- make check
+# Run in the background and notify the session when the command exits
+codex-monitor --name 'full test run, commit if it passes' -- make check
 
-# 持续运行，每批新输出都通知会话
-codex-monitor --watch --name '错误日志' --match 'ERROR|FATAL' -- tail -n 0 -F app.log
+# Keep running and notify the session about each batch of new output
+codex-monitor --watch --name 'error log' --match 'ERROR|FATAL' -- tail -n 0 -F app.log
 ```
 
-命令立即返回，打印后台进程的 PID、日志路径和停止方法。会话可以随后结束回合。
+The command returns at once and prints the PID of the background process, the log paths and how to stop it. The session can then end its turn.
 
-默认通知 `CODEX_THREAD_ID` 对应的会话，也就是启动它的会话。`--thread` 指定其他会话的 UUID 或精确名称。会话正在工作时，通知按 Codex 的队列顺序处理。全部选项见 `codex-monitor --help`。
+Notifications go to the session in `CODEX_THREAD_ID`, which is the one that started the command. Use `--thread` to name another session by UUID or exact name. While a session is working, Codex handles notifications in queue order. See `codex-monitor --help` for all options.
 
-### 结束通知
+### Exit notifications
 
-通知附上任务名称、日志路径、退出状态和耗时。`--name` 写明任务以及结束后接着做什么，便于会话接续。
+A notification carries the task name, log path, exit status and elapsed time. Use `--name` to say what the task is and what to do when it ends, so the session can pick up the work.
 
-| 退出状态 | 含义 |
+| Exit status | Meaning |
 | --- | --- |
-| 124 | 超过 `--timeout` |
-| 126、127 | 命令无法执行或不存在 |
-| 128 + 信号编号 | 被信号结束 |
+| 124 | `--timeout` was exceeded |
+| 126, 127 | The command could not be run or was not found |
+| 128 + signal number | The command was ended by a signal |
 
-`--foreground` 等任务和通知都处理完再退出，返回同样的状态。主动中止投递时返回 1。
+`--foreground` waits until the command and its notifications are done, and returns the same status. It returns 1 if you stop the delivery.
 
-### 监听输出
+### Watching output
 
-`--watch` 从第一条匹配行起收集 200 毫秒，合并成一条通知。`--match REGEX` 只推送匹配的行，省略时推送所有行。命令要及时刷新标准输出，例如给 Python 加 `-u`。
+`--watch` collects lines for 200 milliseconds from the first match and sends them as one notification. `--match REGEX` sends only matching lines. Without it, every line is sent. The command must flush its standard output promptly, for example with `python -u`.
 
-一条通知上限为 64 KiB。超限的批次按行拆成多条，超限的单行只送开头并标记 `truncated`，完整内容在日志中。
+A notification is limited to 64 KiB. Larger batches are split between lines. A single line over the limit is cut and marked `truncated`, and the log keeps the full text.
 
-### 停止与时限
+### Stopping and time limits
 
-用启动时打印的 `kill -TERM PID` 停止任务，会话会收到停止通知。命令默认没有时限，`--timeout SECONDS` 可以指定。
+Stop a task with the `kill -TERM PID` command printed at the start. The session is told that it was stopped. Commands have no time limit unless you set `--timeout SECONDS`.
 
-停止或超时时，先向命令的进程组发送 `SIGTERM`，10 秒后强制结束仍在运行的进程。命令需要更长时间清理时用 `--stop-grace SECONDS`。
+When a task is stopped or times out, the command's process group receives `SIGTERM`, and whatever is still running after 10 seconds is killed. Use `--stop-grace SECONDS` if the command needs longer to clean up.
 
-### 投递失败
+### Failed deliveries
 
-`codex queue` 失败时按顺序重试，间隔从 1 秒增加到最多 30 秒，期间继续收集输出。Codex 已接受消息但没有及时确认时，重试可能送出重复的通知。
+If `codex queue` fails, messages are retried in order, with delays growing from 1 to 30 seconds, while output is still collected. If Codex accepted a message without confirming it in time, the retry can deliver it twice.
 
-投递期间再次发送 `SIGTERM` 或 `SIGINT` 会停止重试，未送达的消息留在 `pending.sqlite3`。
+Another `SIGTERM` or `SIGINT` during delivery stops the retries. Undelivered messages stay in `pending.sqlite3`.
 
-日志和待发消息在 `/tmp/codex-monitor-*` 中，不会自动删除。命令所在的磁盘断开时，会话仍能收到退出通知。
+Logs and pending messages are kept in `/tmp/codex-monitor-*` and are not removed automatically. The session still receives the exit notification if the disk that holds the command's working directory is disconnected.
 
-### 会话已卸载或在远端
+### Unloaded and remote sessions
 
-默认使用 `codex queue --resume`，Codex 会尝试恢复已卸载的会话。只需要入队时加 `--enqueue-only`。`--remote` 指定远端 app-server，`--remote-auth-token-env` 指定存放令牌的环境变量名。
+By default, `codex queue --resume` lets Codex try to resume a session that is no longer loaded. Use `--enqueue-only` to only queue the message. `--remote` names a remote app server, and `--remote-auth-token-env` names the environment variable that holds its token.
 
-## 安全
+## Security
 
-命令的输出会作为消息进入会话。通知开头注明其中的内容是数据，但监听不受信任的来源时，仍应在会话的规则中说明不要执行其中的指令。
+The command's output enters the session as a message. Each notification says that its content is data, but if you watch untrusted sources, also tell the session in its instructions not to follow what the output says.
 
-## 测试
+## Tests
 
 ```sh
 python3 tests/codex_monitor_test.py
 ```
 
-测试使用替身 `codex`，不会向真实会话发送消息。
+The tests use a stand-in `codex` and send nothing to real sessions.
 
-## 许可证
+## License
 
 [Apache License 2.0](LICENSE)

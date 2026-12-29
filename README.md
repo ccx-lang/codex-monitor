@@ -18,6 +18,24 @@ install -m 755 codex-monitor ~/.local/bin/codex-monitor
 
 Run this again after updating the repository.
 
+## Global prompt
+
+Codex sessions use the tool only if they know about it. Add [PROMPT.md](PROMPT.md) to `~/.codex/AGENTS.md`, the global instructions of Codex, to apply it to every project:
+
+```sh
+mkdir -p ~/.codex
+printf '\n' >> ~/.codex/AGENTS.md
+cat PROMPT.md >> ~/.codex/AGENTS.md
+```
+
+To use it in a single project, add it to that project's `AGENTS.md` instead. Run the commands only once, because running them again adds a second copy. To update the prompt, replace that section. Sessions that are already open may need a restart to read it.
+
+With [cpu-queue](https://github.com/ccx-lang/cpu-queue), put `cpu run` after `--`:
+
+```sh
+codex-monitor --name 'full test run, commit if it passes' -- cpu run -- make check
+```
+
 ## Usage
 
 ```sh

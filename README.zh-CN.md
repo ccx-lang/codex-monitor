@@ -18,6 +18,24 @@ install -m 755 codex-monitor ~/.local/bin/codex-monitor
 
 更新仓库后再运行一次。
 
+## 全局提示词
+
+Codex 会话要知道有这个工具才会使用。把 [PROMPT.zh-CN.md](PROMPT.zh-CN.md) 的内容加进 Codex 的全局规则文件 `~/.codex/AGENTS.md`，对所有项目生效：
+
+```sh
+mkdir -p ~/.codex
+printf '\n' >> ~/.codex/AGENTS.md
+cat PROMPT.zh-CN.md >> ~/.codex/AGENTS.md
+```
+
+只想在一个项目中使用时，加进该项目的 `AGENTS.md`。命令只需运行一次，再次运行会重复添加，更新时替换原来的那一节。已经打开的会话可能要重新启动才会读到。
+
+与 [cpu-queue](https://github.com/ccx-lang/cpu-queue) 一起使用时，把 `cpu run` 放在 `--` 之后：
+
+```sh
+codex-monitor --name '完整测试，通过后提交' -- cpu run -- make check
+```
+
 ## 用法
 
 ```sh
